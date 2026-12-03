@@ -1,21 +1,865 @@
-<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>PROTOKOL 08 | Archiv V</title><style>
-*{box-sizing:border-box}body{margin:0;background:#090f16;color:#e3eaf0;font:16px/1.6 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:24px 18px 60px}header{display:flex;justify-content:space-between;font:12px monospace;color:#78dfb0;border-bottom:1px solid #293b45;padding-bottom:16px}h1{font-size:clamp(32px,8vw,52px);line-height:1.1;margin:24px 0 8px}h2{line-height:1.2}small,.muted{color:#a1b0bd}section,article{background:#111c26;border:1px solid #293b45;border-radius:16px;padding:20px;margin:18px 0}label{display:block;margin:12px 0 5px}input,button{font:inherit;border-radius:8px;padding:12px;width:100%}input{background:#090f16;color:white;border:1px solid #52636f}button{background:#78dfb0;color:#092018;border:0;font-weight:800;cursor:pointer;margin-top:16px}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:3px}.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.keys label{text-align:center;font-size:26px;color:#78dfb0}.keys input{text-align:center}.tag{font:12px monospace;letter-spacing:2px;color:#78dfb0}.error{color:#ffaaaa;min-height:1.5em}.cipher{font: bold 22px/1.7 monospace;letter-spacing:2px;background:#090f16;padding:14px;border-radius:8px;overflow-wrap:anywhere}.hero{background:radial-gradient(ellipse at top right,#284b47,#111c26 70%)}.reveal{animation:appear .6s ease-out}@keyframes appear{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}[hidden]{display:none!important}.reset{background:transparent;color:#a1b0bd;border:1px solid #52636f;font-size:13px}a{color:#78dfb0} @media(prefers-reduced-motion:reduce){*{animation:none!important}}.task{display:flex;align-items:flex-start;gap:12px;padding:12px;background:#090f16;border-radius:8px}.task input{width:22px;height:22px;flex-shrink:0;accent-color:#78dfb0}button:disabled{opacity:.4;cursor:not-allowed}summary{cursor:pointer;color:#a1b0bd}</style></head><body><main><header><span>● ARCHIV V // ONLINE</span><span>04.12.2026</span></header><div id="login"><p class="tag">ÚROVEŇ UTAJENÍ: MAXIMÁLNÍ</p><h1>PROTOKOL 08</h1><p class="muted">OPERACE VENDULKA</p><section><p>Agentko, sedm misí je za tebou. Nyní prokaž svou identitu a přiřaď autorizační klíče ke správným symbolům. Poslední tajemství čeká.</p><form id="auth"><label for="first">Jméno</label><input id="first" required autocomplete="off"><label for="last">Příjmení</label><input id="last" required autocomplete="off"><label for="birth">Datum narození</label><input id="birth" placeholder="DD.MM.RRRR" required autocomplete="off"><h2>Autorizační klíče</h2><div class="keys" id="keys"></div><button>AUTORIZOVAT PŘÍSTUP</button><p class="error" id="authError" role="alert"></p></form></section></div><div id="archive" hidden><section class="hero reveal"><p class="tag">PŘÍSTUP POVOLEN // DESTINACE ODKRYTA</p><h1>VÍDEŇ 🇦🇹</h1><p>4.–5. prosince 2026</p><p>Sedm misí. Sedm klíčů. Jedno společné dobrodružství. Všechno tě mělo dovést právě sem. ❤️</p></section><p class="tag" id="progress"></p><article id="stage" class="reveal"></article></div><button class="reset" id="reset">Resetovat postup</button></main><script>
-const $=id=>document.getElementById(id), norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase(), symbols=['★','●','☾','▲','☀','◆','■'], expected=['7','1','6','4','2','5','3'];
-// Identity is checked using a digest, not stored as plain text.
-const identityDigest='5d6593dba95ab0953f5cb799fdd9d8b02220df9bfe4d2e88afbf088b9773ad34';
-let state={auth:false,step:0};try{const saved=JSON.parse(localStorage.getItem('archiv-v-09'));if(saved&&typeof saved.auth==='boolean'&&Number.isInteger(saved.step)&&saved.step>=0&&saved.step<=6)state=saved}catch{};
-const stages=[
-{tag:'ALFA // AUTORIZACE',title:'Krystalová stopa',text:'Jsem průhledný nebo barevný, třpytím se na světle a zdobím šperky. Co jsem?',answer:['krystal','kristal'],hint:'Heslo má sedm písmen.'},
-{tag:'ALFA // V TERÉNU',title:'Swarovski',text:'Čeká nás svět třpytivých krystalů.',tasks:['Najdi šperk nebo krystal, který se ti nejvíc líbí.','Vyber něco, co ti připomíná nás dva.','Pořiď společnou fotku na památku.'],button:'NÁVŠTĚVA DOKONČENA'},
-{tag:'BRAVO // AUTORIZACE',title:'Signál z hlubin',text:'Každé číslo označuje pozici písmene v abecedě (A = 1, Z = 26).',cipher:'15 · 3 · 5 · 1 · 14',answer:['ocean','okean'],hint:'Hledáme anglické slovo pro oceán.'},
-{tag:'BRAVO // V TERÉNU',title:'Haus des Meeres 🦈',text:'Vydáme se do světa exotických zvířat vysoko nad Vídní.',tasks:['Najdi zvíře, které bys doma rozhodně nechtěla.','Najdi živočicha s nejzajímavější barvou.','Vyber svého favorita a ukaž mi ho.'],button:'NÁVŠTĚVA DOKONČENA'},
-{tag:'CHARLIE // AUTORIZACE',title:'Rušená frekvence',text:'Každé písmeno bylo posunuto o tři místa vpřed. Vrať je o tři místa zpět.',cipher:'E D V V',answer:['bass'],hint:'Anglické slovo pro basy.'},
-{tag:'CHARLIE // V TERÉNU',title:'Drum & Bass 🔊',text:'Večer nás čekají pořádné drumy, hudba a tanec.',tasks:['Vyber track nebo moment večera, který se ti nejvíc líbil.','Užij si se mnou společný tanec.'],button:'VEČERNÍ OPERACE DOKONČENA'},
-{tag:'OPERACE SPLNĚNA',title:'Všechno nejlepší, lásko! ❤️',text:'Sedm misí, tři zážitky a spousta společných vzpomínek. Děkuju, že tě mám. Teď už žádné šifry.'}
-];
-function save(){try{localStorage.setItem('archiv-v-09',JSON.stringify(state))}catch{}}
-function advance(){state.step++;save();render();$('stage').scrollIntoView({behavior:'smooth',block:'start'})}
-function render(){ $('login').hidden=state.auth;$('archive').hidden=!state.auth;if(!state.auth)return;const d=stages[state.step];$('progress').textContent='DOKONČENÉ AKTIVITY: '+Math.floor(state.step/2)+' / 3';const el=$('stage');el.innerHTML=`<p class="tag">${d.tag}</p><h2>${d.title}</h2><p>${d.text}</p>`;if(d.answer){el.innerHTML+=`${d.cipher?`<div class="cipher">${d.cipher}</div>`:''}<form id="challenge"><label for="answer">Heslo</label><input id="answer" required autocomplete="off"><button>ODTAJNIT AKTIVITU</button><p class="error" role="alert"></p></form><details><summary>Nápověda</summary>${d.hint}</details>`;$('challenge').onsubmit=e=>{e.preventDefault();if(d.answer.includes(norm($('answer').value)))advance();else e.target.querySelector('.error').textContent='Nesprávné heslo. Zkus to znovu.'}}else if(d.tasks){el.innerHTML+=`<h3>Úkoly v terénu</h3>${d.tasks.map((t,i)=>`<label class="task"><input type="checkbox" data-task="${i}"> <span>${t}</span></label>`).join('')}<button id="complete" disabled>${d.button}</button><p class="muted">Potvrď až po dokončení návštěvy.</p>`;const checks=[...el.querySelectorAll('[data-task]')];checks.forEach(c=>c.onchange=()=>{state.tasks=checks.map(x=>x.checked);save();$('complete').disabled=!checks.every(x=>x.checked)});checks.forEach((c,i)=>c.checked=!!state.tasks?.[i]);$('complete').disabled=!checks.every(x=>x.checked);$('complete').onclick=()=>{if(confirm('Je tato aktivita opravdu dokončená?')){delete state.tasks;advance()}}}}
-symbols.forEach((s,i)=>{const l=document.createElement('label');l.textContent=s;const inp=document.createElement('input');inp.id='k'+i;inp.required=true;inp.maxLength=1;inp.inputMode='numeric';inp.pattern='[0-9]';inp.setAttribute('aria-label','Klíč '+s);l.append(inp);$('keys').append(l)});
-$('auth').addEventListener('submit',async e=>{e.preventDefault();const date=$('birth').value.replace(/\s/g,'').replace(/^0?(\d{1,2})[./]0?(\d{1,2})[./](\d{4})$/,'$1.$2.$3');const value=[norm($('first').value),norm($('last').value),date].join('|');try{const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');if(digest!==identityDigest||!expected.every((v,i)=>$('k'+i).value===v)){$('authError').textContent='Autorizace zamítnuta. Zkontroluj identitu a symboly.';return}state.auth=true;save();render();window.scrollTo(0,0)}catch{$('authError').textContent='Otevři stránku přes HTTPS nebo localhost.'}});
-$('reset').onclick=()=>{if(confirm('Opravdu vymazat celý postup?')){state={auth:false,step:0};save();document.querySelectorAll('form').forEach(f=>f.reset());$('authError').textContent='';render();window.scrollTo(0,0)}};render();</script></body></html>
+
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>PROTOKOL 08 | Archiv V</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: #090f16;
+            color: #e3eaf0;
+            font: 16px/1.6 system-ui, sans-serif;
+        }
+
+        main {
+            max-width: 640px;
+            margin: auto;
+            padding: 24px 18px 60px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            font: 12px monospace;
+            color: #78dfb0;
+            border-bottom: 1px solid #293b45;
+            padding-bottom: 16px;
+        }
+
+        h1 {
+            font-size: clamp(32px, 8vw, 52px);
+            line-height: 1.1;
+            margin: 24px 0 8px;
+        }
+
+        h2 {
+            line-height: 1.2;
+        }
+
+        small, .muted {
+            color: #a1b0bd;
+        }
+
+        section, article {
+            background: #111c26;
+            border: 1px solid #293b45;
+            border-radius: 16px;
+            padding: 20px;
+            margin: 18px 0;
+        }
+
+        label {
+            display: block;
+            margin: 12px 0 5px;
+        }
+
+        input, button {
+            font: inherit;
+            border-radius: 8px;
+            padding: 12px;
+            width: 100%;
+        }
+
+        input {
+            background: #090f16;
+            color: white;
+            border: 1px solid #52636f;
+        }
+
+        button {
+            background: #78dfb0;
+            color: #092018;
+            border: 0;
+            font-weight: 800;
+            cursor: pointer;
+            margin-top: 16px;
+        }
+
+        button:focus-visible,
+        input:focus-visible {
+            outline: 3px solid #fff;
+            outline-offset: 3px;
+        }
+
+        .keys {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+        }
+
+        .keys label {
+            text-align: center;
+            font-size: 26px;
+            color: #78dfb0;
+        }
+
+        .keys input {
+            text-align: center;
+        }
+
+        .tag {
+            font: 12px monospace;
+            letter-spacing: 2px;
+            color: #78dfb0;
+        }
+
+        .error {
+            color: #ffaaaa;
+            min-height: 1.5em;
+        }
+
+        .cipher {
+            font: bold 22px/1.7 monospace;
+            letter-spacing: 2px;
+            background: #090f16;
+            padding: 14px;
+            border-radius: 8px;
+            overflow-wrap: anywhere;
+        }
+
+        .hero {
+            background: radial-gradient(
+                ellipse at top right,
+                #284b47,
+                #111c26 70%
+            );
+        }
+
+        .reveal {
+            animation: appear .6s ease-out;
+        }
+
+        @keyframes appear {
+            from {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .reset {
+            background: transparent;
+            color: #a1b0bd;
+            border: 1px solid #52636f;
+            font-size: 13px;
+        }
+
+        a {
+            color: #78dfb0;
+        }
+
+        .task {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 12px;
+            background: #090f16;
+            border-radius: 8px;
+        }
+
+        .task input {
+            width: 22px;
+            height: 22px;
+            flex-shrink: 0;
+            accent-color: #78dfb0;
+        }
+
+        button:disabled {
+            opacity: .4;
+            cursor: not-allowed;
+        }
+
+        summary {
+            cursor: pointer;
+            color: #a1b0bd;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                animation: none !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<main>
+
+    <header>
+        <span>● ARCHIV V // ONLINE</span>
+        <span>04.12.2026</span>
+    </header>
+
+    <!-- AUTORIZACE -->
+
+    <div id="login">
+
+        <p class="tag">ÚROVEŇ UTAJENÍ: MAXIMÁLNÍ</p>
+
+        <h1>PROTOKOL 08</h1>
+
+        <p class="muted">OPERACE VENDULKA</p>
+
+        <section>
+
+            <p>
+                Agentko, sedm misí je za tebou.
+                Nyní prokaž svou identitu a přiřaď
+                autorizační klíče ke správným symbolům.
+                Poslední tajemství čeká.
+            </p>
+
+            <form id="auth">
+
+                <label for="first">Jméno</label>
+                <input id="first" required autocomplete="off">
+
+                <label for="last">Příjmení</label>
+                <input id="last" required autocomplete="off">
+
+                <label for="birth">Datum narození</label>
+                <input
+                    id="birth"
+                    placeholder="DD.MM.RRRR"
+                    required
+                    autocomplete="off"
+                >
+
+                <h2>Autorizační klíče</h2>
+
+                <div class="keys" id="keys"></div>
+
+                <button>AUTORIZOVAT PŘÍSTUP</button>
+
+                <p class="error" id="authError" role="alert"></p>
+
+            </form>
+
+        </section>
+
+    </div>
+
+    <!-- HLAVNÍ HRA -->
+
+    <div id="archive" hidden>
+
+        <section class="hero reveal">
+
+            <p class="tag">
+                PŘÍSTUP POVOLEN // DESTINACE ODKRYTA
+            </p>
+
+            <h1>VÍDEŇ 🇦🇹</h1>
+
+            <p>4.–5. prosince 2026</p>
+
+            <p>
+                Sedm misí. Sedm klíčů.
+                Jedno společné dobrodružství.
+                Všechno tě mělo dovést právě sem. ❤️
+            </p>
+
+        </section>
+
+        <p class="tag" id="progress"></p>
+
+        <article id="stage" class="reveal"></article>
+
+    </div>
+
+    <button class="reset" id="reset">
+        Resetovat postup
+    </button>
+
+</main>
+
+<script>
+
+    // ==========================================
+    // ZÁKLADNÍ NASTAVENÍ
+    // ==========================================
+
+    const $ = id => document.getElementById(id);
+
+    const norm = s => s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+
+    const symbols = [
+        '★',
+        '●',
+        '☾',
+        '▲',
+        '☀',
+        '◆',
+        '■'
+    ];
+
+    const expected = [
+        '7',
+        '1',
+        '6',
+        '4',
+        '2',
+        '5',
+        '3'
+    ];
+
+    const identityDigest =
+        '5d6593dba95ab0953f5cb799fdd9d8b02220df9bfe4d2e88afbf088b9773ad34';
+
+    let state = {
+        auth: false,
+        step: 0
+    };
+
+    try {
+        const saved = JSON.parse(
+            localStorage.getItem('archiv-v-10')
+        );
+
+        if (
+            saved &&
+            typeof saved.auth === 'boolean' &&
+            Number.isInteger(saved.step) &&
+            saved.step >= 0 &&
+            saved.step <= 9
+        ) {
+            state = saved;
+        }
+    } catch {}
+
+
+    // ==========================================
+    // JEDNOTLIVÉ ÚKOLY A AKTIVITY
+    // ==========================================
+
+    const stages = [
+
+        // ======================================
+        // OPERACE ALFA - SWAROVSKI
+        // ======================================
+
+        {
+            tag: 'ALFA // DŮKAZ 01',
+
+            title: 'Stopa z minulosti',
+
+            text: 'První stopu jsi získala dávno před touto operací. Je malá, třpytivá a máš ji hned dvakrát. Dostala jsi ji ode mě. Jaký dárek to byl?',
+
+            answer: [
+                'nausnice',
+                'nausnicky',
+                'nausnice od swarovski',
+                'swarovski nausnice'
+            ],
+
+            hint: 'Nosí se na uších.'
+        },
+
+        {
+            tag: 'ALFA // DŮKAZ 02',
+
+            title: 'Ztracený podpis',
+
+            text: 'Archiv ukrývá značku tvého dárku. Přečti první písmeno každého slova.',
+
+            cipher: 'Světlo · Wafle · Anděl · Radost · Odlesk · Vášeň · Sen · Krása · Inspirace',
+
+            answer: [
+                'svarovski',
+                'swarovski'
+            ],
+
+            hint: 'Značka tvých náušnic. Druhé písmeno značky je W.'
+        },
+
+        {
+            tag: 'ALFA // V TERÉNU',
+
+            title: 'Swarovski',
+
+            text: 'Už jeden malý kousek tohoto světa ode mě máš. Dnes se společně podíváme do světa, ze kterého pochází. ❤️',
+
+            tasks: [
+                'Najdi náušnice podobné těm, které jsi ode mě dostala.',
+                'Vyber šperk, který ti připomíná nás dva.',
+                'Pořiď se mnou společnou fotku na památku.'
+            ],
+
+            button: 'NÁVŠTĚVA DOKONČENA'
+        },
+
+
+        // ======================================
+        // OPERACE BRAVO - HAUS DES MEERES
+        // ======================================
+
+        {
+            tag: 'BRAVO // DŮKAZ 01',
+
+            title: 'Zachycený kód',
+
+            text: 'Doplň další číslo v řadě.',
+
+            cipher: '2 · 4 · 8 · 16 · ?',
+
+            answer: ['32'],
+
+            hint: 'Každé číslo je dvojnásobkem předchozího.'
+        },
+
+        {
+            tag: 'BRAVO // DŮKAZ 02',
+
+            title: 'Signál z hlubin',
+
+            text: 'Každé číslo označuje pozici písmene v anglické abecedě (A = 1, Z = 26).',
+
+            cipher: '15 · 3 · 5 · 1 · 14',
+
+            answer: [
+                'ocean',
+                'okean'
+            ],
+
+            hint: 'Anglické slovo pro oceán.'
+        },
+
+        {
+            tag: 'BRAVO // V TERÉNU',
+
+            title: 'Haus des Meeres 🦈',
+
+            text: 'Vydáme se do světa exotických zvířat vysoko nad Vídní.',
+
+            tasks: [
+                'Najdi zvíře, které bys doma rozhodně nechtěla.',
+                'Najdi živočicha s nejzajímavější barvou.',
+                'Vyber svého favorita a ukaž mi ho.'
+            ],
+
+            button: 'NÁVŠTĚVA DOKONČENA'
+        },
+
+
+        // ======================================
+        // OPERACE CHARLIE - DRUM & BASS
+        // ======================================
+
+        {
+            tag: 'CHARLIE // DŮKAZ 01',
+
+            title: 'Porucha terminálu',
+
+            text: 'Ze zprávy odstraň všechny znaky X. Jaké slovo zůstane?',
+
+            cipher: 'XRX YXTX MXUXSX'.replace(/ /g, ''),
+
+            answer: ['rytmus'],
+
+            hint: 'Čti pouze písmena, která nejsou X.'
+        },
+
+        {
+            tag: 'CHARLIE // DŮKAZ 02',
+
+            title: 'Rušená frekvence',
+
+            text: 'Každé písmeno bylo posunuto o tři místa vpřed. Vrať je o tři místa zpět.',
+
+            cipher: 'E D V V',
+
+            answer: ['bass'],
+
+            hint: 'Anglické slovo pro basy.'
+        },
+
+        {
+            tag: 'CHARLIE // V TERÉNU',
+
+            title: 'Drum & Bass 🔊',
+
+            text: 'Večer nás čekají pořádné drumy, hudba a tanec.',
+
+            tasks: [
+                'Vyber track nebo moment večera, který se ti nejvíc líbil.',
+                'Užij si se mnou společný tanec.'
+            ],
+
+            button: 'VEČERNÍ OPERACE DOKONČENA'
+        },
+
+
+        // ======================================
+        // ZÁVĚR
+        // ======================================
+
+        {
+            tag: 'OPERACE SPLNĚNA',
+
+            title: 'Všechno nejlepší, lásko! ❤️',
+
+            text: 'Sedm misí, tři zážitky a spousta společných vzpomínek. Děkuju, že tě mám. Teď už žádné šifry.'
+        }
+
+    ];
+
+
+    // ==========================================
+    // UKLÁDÁNÍ POSTUPU
+    // ==========================================
+
+    function save() {
+        try {
+            localStorage.setItem(
+                'archiv-v-10',
+                JSON.stringify(state)
+            );
+        } catch {}
+    }
+
+
+    // ==========================================
+    // PŘECHOD NA DALŠÍ ÚKOL
+    // ==========================================
+
+    function advance() {
+
+        state.step++;
+
+        save();
+        render();
+
+        $('stage').scrollIntoView({
+            behavior: 'smooth',
+            block: 'start'
+        });
+
+    }
+
+
+    // ==========================================
+    // VYKRESLENÍ AKTUÁLNÍHO ÚKOLU
+    // ==========================================
+
+    function render() {
+
+        $('login').hidden = state.auth;
+        $('archive').hidden = !state.auth;
+
+        if (!state.auth) return;
+
+        const d = stages[state.step];
+
+        $('progress').textContent =
+            'DOKONČENÉ AKTIVITY: ' +
+            Math.floor(state.step / 3) +
+            ' / 3';
+
+        const el = $('stage');
+
+        el.innerHTML = `
+            <p class="tag">${d.tag}</p>
+            <h2>${d.title}</h2>
+            <p>${d.text}</p>
+        `;
+
+
+        // ======================================
+        // ŠIFROVACÍ A LOGICKÉ ÚKOLY
+        // ======================================
+
+        if (d.answer) {
+
+            el.innerHTML += `
+
+                ${d.cipher
+                    ? `<div class="cipher">${d.cipher}</div>`
+                    : ''
+                }
+
+                <form id="challenge">
+
+                    <label for="answer">Heslo</label>
+
+                    <input
+                        id="answer"
+                        required
+                        autocomplete="off"
+                    >
+
+                    <button>OVĚŘIT DŮKAZ</button>
+
+                    <p class="error" role="alert"></p>
+
+                </form>
+
+                <details>
+                    <summary>Nápověda</summary>
+                    ${d.hint}
+                </details>
+
+            `;
+
+            $('challenge').onsubmit = e => {
+
+                e.preventDefault();
+
+                if (
+                    d.answer.includes(
+                        norm($('answer').value)
+                    )
+                ) {
+                    advance();
+                } else {
+                    e.target.querySelector('.error')
+                        .textContent =
+                        'Nesprávné heslo. Zkus to znovu.';
+                }
+
+            };
+
+        }
+
+
+        // ======================================
+        // TERÉNNÍ ÚKOLY
+        // ======================================
+
+        else if (d.tasks) {
+
+            el.innerHTML += `
+
+                <h3>Úkoly v terénu</h3>
+
+                ${d.tasks.map((t, i) => `
+
+                    <label class="task">
+
+                        <input
+                            type="checkbox"
+                            data-task="${i}"
+                        >
+
+                        <span>${t}</span>
+
+                    </label>
+
+                `).join('')}
+
+                <button id="complete" disabled>
+                    ${d.button}
+                </button>
+
+                <p class="muted">
+                    Potvrď až po dokončení návštěvy.
+                </p>
+
+            `;
+
+            const checks = [
+                ...el.querySelectorAll('[data-task]')
+            ];
+
+            checks.forEach(c => {
+
+                c.onchange = () => {
+
+                    state.tasks = checks.map(
+                        x => x.checked
+                    );
+
+                    save();
+
+                    $('complete').disabled =
+                        !checks.every(x => x.checked);
+
+                };
+
+            });
+
+            checks.forEach((c, i) => {
+                c.checked = !!state.tasks?.[i];
+            });
+
+            $('complete').disabled =
+                !checks.every(x => x.checked);
+
+            $('complete').onclick = () => {
+
+                if (
+                    confirm(
+                        'Je tato aktivita opravdu dokončená?'
+                    )
+                ) {
+
+                    delete state.tasks;
+
+                    advance();
+
+                }
+
+            };
+
+        }
+
+    }
+
+
+    // ==========================================
+    // GENEROVÁNÍ AUTORIZAČNÍCH SYMBOLŮ
+    // ==========================================
+
+    symbols.forEach((s, i) => {
+
+        const label = document.createElement('label');
+
+        label.textContent = s;
+
+        const input = document.createElement('input');
+
+        input.id = 'k' + i;
+        input.required = true;
+        input.maxLength = 1;
+        input.inputMode = 'numeric';
+        input.pattern = '[0-9]';
+
+        input.setAttribute(
+            'aria-label',
+            'Klíč ' + s
+        );
+
+        label.append(input);
+
+        $('keys').append(label);
+
+    });
+
+
+    // ==========================================
+    // OVĚŘENÍ IDENTITY A SEDMI KLÍČŮ
+    // ==========================================
+
+    $('auth').addEventListener('submit', async e => {
+
+        e.preventDefault();
+
+        const date = $('birth').value
+            .replace(/\s/g, '')
+            .replace(
+                /^0?(\d{1,2})[./]0?(\d{1,2})[./](\d{4})$/,
+                '$1.$2.$3'
+            );
+
+        const value = [
+            norm($('first').value),
+            norm($('last').value),
+            date
+        ].join('|');
+
+        try {
+
+            const bytes = await crypto.subtle.digest(
+                'SHA-256',
+                new TextEncoder().encode(value)
+            );
+
+            const digest = Array.from(
+                new Uint8Array(bytes),
+                b => b.toString(16).padStart(2, '0')
+            ).join('');
+
+            const validKeys = expected.every(
+                (v, i) => $('k' + i).value === v
+            );
+
+            if (
+                digest !== identityDigest ||
+                !validKeys
+            ) {
+
+                $('authError').textContent =
+                    'Autorizace zamítnuta. Zkontroluj identitu a symboly.';
+
+                return;
+
+            }
+
+            state.auth = true;
+
+            save();
+            render();
+
+            window.scrollTo(0, 0);
+
+        } catch {
+
+            $('authError').textContent =
+                'Otevři stránku přes HTTPS nebo localhost.';
+
+        }
+
+    });
+
+
+    // ==========================================
+    // RESETOVÁNÍ HRY
+    // ==========================================
+
+    $('reset').onclick = () => {
+
+        if (
+            confirm('Opravdu vymazat celý postup?')
+        ) {
+
+            state = {
+                auth: false,
+                step: 0
+            };
+
+            save();
+
+            document.querySelectorAll('form')
+                .forEach(f => f.reset());
+
+            $('authError').textContent = '';
+
+            render();
+
+            window.scrollTo(0, 0);
+
+        }
+
+    };
+
+
+    // ==========================================
+    // SPUŠTĚNÍ APLIKACE
+    // ==========================================
+
+    render();
+
+</script>
+
+</body>
+</html>
